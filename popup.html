@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>AI Content Spark v2</title>
+<style>
+:root {
+  /* ─── Brand palette (modern green) — change these to re-theme everything ─── */
+  --acs-brand: #10b981;              /* primary */
+  --acs-brand-rgb: 16,185,129;
+  --acs-brand-deep: #059669;         /* gradient start / deeper primary */
+  --acs-brand-deep-rgb: 5,150,105;
+  --acs-brand-light: #34d399;        /* labels, secondary accents */
+  --acs-brand-light-rgb: 52,211,153;
+  --acs-brand-pale: #6ee7b7;         /* active text, highlights */
+  --acs-brand-pale-rgb: 110,231,183;
+
+  /* ─── Surfaces & text ─── */
+  --acs-bg-1: #04120c;
+  --acs-bg-2: #071a12;
+  --acs-surface-rgb: 7,26,18;
+  --acs-text: #d6f5e6;
+  --acs-text-strong: #eafff4;
+
+  /* ─── Semantic ─── */
+  --acs-success: #6ee7b7;
+  --acs-success-rgb: 16,185,129;
+  --acs-danger-rgb: 239,68,68;
+  --acs-danger-text: #fca5a5;
+  --acs-danger-text-rgb: 252,165,165;
+  --acs-warn-rgb: 234,179,8;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  width: 340px;
+  background: linear-gradient(150deg, var(--acs-bg-1) 0%, var(--acs-bg-2) 100%);
+  color: var(--acs-text);
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  overflow: hidden;
+}
+
+/* ─── Header ─── */
+.header {
+  padding: 18px 18px 14px;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  background: rgba(255,255,255,0.02);
+}
+.logo-icon {
+  width: 38px; height: 38px;
+  background: linear-gradient(135deg, var(--acs-brand-deep), var(--acs-brand));
+  border-radius: 11px;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 4px 14px rgba(var(--acs-brand-deep-rgb),0.45);
+  flex-shrink: 0;
+}
+.header-text h1 { font-size: 14px; font-weight: 800; color: var(--acs-text-strong); letter-spacing: -0.2px; }
+.header-text p { font-size: 11px; color: rgba(var(--acs-brand-light-rgb),0.55); margin-top: 1px; }
+
+/* ─── Tabs ─── */
+.tabs {
+  display: flex;
+  background: rgba(255,255,255,0.02);
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+}
+.tab {
+  flex: 1;
+  padding: 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+  color: rgba(255,255,255,0.35);
+  border-bottom: 2px solid transparent;
+  transition: all 0.15s;
+  font-family: inherit;
+  background: none;
+  border-top: none;
+  border-left: none;
+  border-right: none;
+}
+.tab.active { color: var(--acs-brand-pale); border-bottom-color: var(--acs-brand); }
+.tab:hover:not(.active) { color: rgba(255,255,255,0.55); }
+
+/* ─── Panels ─── */
+.panel { display: none; padding: 16px 18px; }
+.panel.active { display: block; }
+
+/* ─── Form elements ─── */
+.field { margin-bottom: 14px; }
+label {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+  color: rgba(var(--acs-brand-light-rgb),0.65);
+  margin-bottom: 7px;
+}
+.hint { font-size: 10.5px; color: rgba(255,255,255,0.22); margin-top: 5px; line-height: 1.5; }
+.hint a { color: rgba(var(--acs-brand-light-rgb),0.55); text-decoration: none; }
+.hint a:hover { color: var(--acs-brand-light); }
+
+input[type="password"], input[type="text"], textarea, select {
+  width: 100%;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 9px;
+  padding: 9px 12px;
+  color: var(--acs-text);
+  font-size: 12.5px;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+textarea { resize: vertical; min-height: 70px; line-height: 1.5; }
+select { cursor: pointer; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='rgba(52,211,153,0.6)'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; padding-right: 30px; }
+input:focus, textarea:focus, select:focus { border-color: rgba(var(--acs-brand-rgb),0.45); box-shadow: 0 0 0 3px rgba(var(--acs-brand-deep-rgb),0.1); background: rgba(var(--acs-brand-deep-rgb),0.06); }
+input::placeholder, textarea::placeholder { color: rgba(255,255,255,0.2); }
+select option {
+  background: #071a12;
+  color: var(--acs-text);
+  padding: 8px;
+}
+select option:checked { background: var(--acs-brand-deep); color: #fff; }
+
+.input-row { display: flex; gap: 7px; }
+.shortcut-capture {
+  width: 100%;
+  text-align: center;
+  font-weight: 700;
+  letter-spacing: 1px;
+  cursor: pointer;
+}
+.shortcut-capture.recording {
+  border-color: rgba(var(--acs-brand-rgb),0.55);
+  color: var(--acs-brand-pale);
+}
+.input-row input { flex: 1; }
+
+.toggle-btn {
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 8px;
+  padding: 0 11px;
+  color: rgba(255,255,255,0.38);
+  cursor: pointer;
+  font-size: 11px;
+  font-family: inherit;
+  transition: all 0.15s;
+  white-space: nowrap;
+}
+.toggle-btn:hover { background: rgba(var(--acs-brand-deep-rgb),0.12); color: var(--acs-brand-pale); }
+
+/* ─── Slider ─── */
+.slider-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.length-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: rgba(255,255,255,0.3);
+  margin-top: 5px;
+}
+input[type="range"] {
+  -webkit-appearance: none;
+  width: 100%;
+  height: 4px;
+  background: rgba(255,255,255,0.08);
+  border-radius: 2px;
+  outline: none;
+  border: none;
+  padding: 0;
+  box-shadow: none;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px; height: 16px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--acs-brand-deep), var(--acs-brand));
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(var(--acs-brand-deep-rgb),0.4);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+input[type="range"]:hover::-webkit-slider-thumb { transform: scale(1.15); }
+input[type="range"]:active::-webkit-slider-thumb {
+  transform: scale(1.25);
+  box-shadow: 0 2px 12px rgba(var(--acs-brand-deep-rgb),0.65);
+}
+input[type="range"]::-moz-range-thumb {
+  width: 16px; height: 16px;
+  border: none;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--acs-brand-deep), var(--acs-brand));
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(var(--acs-brand-deep-rgb),0.4);
+}
+.slider-val {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--acs-brand-light);
+  min-width: 64px;
+  text-align: right;
+}
+
+/* ─── Save button ─── */
+.save-btn {
+  width: 100%;
+  padding: 10px;
+  background: linear-gradient(135deg, var(--acs-brand-deep), var(--acs-brand));
+  border: none;
+  border-radius: 10px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(var(--acs-brand-deep-rgb),0.35), inset 0 1px 0 rgba(255,255,255,0.18);
+  transition: all 0.2s;
+  letter-spacing: 0.2px;
+  margin-top: 2px;
+}
+.save-btn:hover { transform: translateY(-1px); box-shadow: 0 6px 22px rgba(var(--acs-brand-deep-rgb),0.5), inset 0 1px 0 rgba(255,255,255,0.18); }
+
+/* ─── Status ─── */
+.status {
+  font-size: 11.5px;
+  text-align: center;
+  margin-top: 10px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  display: none;
+}
+.status.success { display: block; background: rgba(var(--acs-success-rgb),0.1); border: 1px solid rgba(var(--acs-success-rgb),0.2); color: var(--acs-success); }
+.status.error { display: block; background: rgba(var(--acs-danger-rgb),0.1); border: 1px solid rgba(var(--acs-danger-rgb),0.2); color: var(--acs-danger-text); }
+
+/* ─── Stats panel ─── */
+.stat-card {
+  background: rgba(255,255,255,0.03);
+  border: 1px solid rgba(255,255,255,0.07);
+  border-radius: 11px;
+  padding: 13px 15px;
+  margin-bottom: 10px;
+}
+.stat-card-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px; }
+.stat-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; color: rgba(var(--acs-brand-light-rgb),0.55); }
+.stat-value { font-size: 22px; font-weight: 800; color: var(--acs-text-strong); letter-spacing: -0.5px; }
+.stat-sub { font-size: 11px; color: rgba(255,255,255,0.28); }
+.stat-icon { width: 30px; height: 30px; background: rgba(var(--acs-brand-deep-rgb),0.12); border-radius: 8px; display: flex; align-items: center; justify-content: center; color: var(--acs-brand); }
+
+.shortcut-hint {
+  background: rgba(var(--acs-brand-deep-rgb),0.07);
+  border: 1px solid rgba(var(--acs-brand-deep-rgb),0.15);
+  border-radius: 9px;
+  padding: 10px 13px;
+  font-size: 11.5px;
+  color: rgba(255,255,255,0.45);
+  line-height: 1.6;
+  margin-bottom: 14px;
+}
+kbd {
+  display: inline-block;
+  padding: 2px 6px;
+  background: rgba(var(--acs-brand-rgb),0.15);
+  border: 1px solid rgba(var(--acs-brand-rgb),0.25);
+  border-radius: 5px;
+  font-size: 10.5px;
+  color: var(--acs-brand-pale);
+  font-family: monospace;
+  font-weight: 700;
+}
+
+.reset-btn {
+  width: 100%;
+  padding: 7px;
+  background: rgba(var(--acs-danger-rgb),0.06);
+  border: 1px solid rgba(var(--acs-danger-rgb),0.14);
+  border-radius: 8px;
+  color: rgba(var(--acs-danger-text-rgb),0.55);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.15s;
+  margin-top: 8px;
+}
+.reset-btn:hover { background: rgba(var(--acs-danger-rgb),0.12); color: var(--acs-danger-text); }
+
+.divider { height: 1px; background: rgba(255,255,255,0.05); margin: 14px 0; }
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+  <div class="logo-icon">
+    <svg width="21" height="21" viewBox="0 0 24 24" fill="white">
+      <path d="M12 2L9.5 9H2.5L8 13.5L5.5 20.5L12 16L18.5 20.5L16 13.5L21.5 9H14.5L12 2Z"/>
+    </svg>
+  </div>
+  <div class="header-text">
+    <h1>AI Content Spark <span style="font-size:9px;background:linear-gradient(135deg,rgba(var(--acs-brand-deep-rgb),.3),rgba(var(--acs-brand-rgb),.3));border:1px solid rgba(var(--acs-brand-rgb),.3);border-radius:8px;padding:2px 6px;color:var(--acs-brand-pale);font-weight:700">v2</span></h1>
+    <p>Select text → Generate AI content instantly</p>
+  </div>
+</div>
+
+<!-- Tabs -->
+<div class="tabs">
+  <button class="tab active" data-tab="stats">📊 Dashboard</button>
+  <button class="tab" data-tab="settings">⚙️ Settings</button>
+  <button class="tab" data-tab="api">🔑 API Key</button>
+</div>
+
+<!-- Stats Panel -->
+<div class="panel active" id="tab-stats">
+  <div class="stat-card">
+    <div class="stat-card-top">
+      <span class="stat-label">Total Tokens Used</span>
+      <div class="stat-icon">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+      </div>
+    </div>
+    <div class="stat-value" id="stat-tokens">—</div>
+    <div class="stat-sub" id="stat-cost">Calculating…</div>
+  </div>
+
+  <div class="stat-card">
+    <div class="stat-card-top">
+      <span class="stat-label">Generations in History</span>
+      <div class="stat-icon">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-4.5"/></svg>
+      </div>
+    </div>
+    <div class="stat-value" id="stat-history">—</div>
+    <div class="stat-sub">Last 30 saved</div>
+  </div>
+
+  <div class="stat-card">
+    <div class="stat-card-top">
+      <span class="stat-label">Active Model</span>
+      <div class="stat-icon">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+      </div>
+    </div>
+    <div class="stat-value" style="font-size:14px;margin-top:4px" id="stat-model">—</div>
+    <div class="stat-sub" id="stat-length">—</div>
+  </div>
+
+  <button class="reset-btn" id="reset-stats">Reset Token Counter</button>
+</div>
+
+<!-- Settings Panel -->
+<div class="panel" id="tab-settings">
+  <div class="field">
+    <label>AI Model</label>
+    <select id="model-select">
+      <option value="llama-3.3-70b-versatile">llama-3.3-70b-versatile</option>
+    </select>
+    <p class="hint" id="model-hint">Save your API key to load the models your account can use.</p>
+  </div>
+
+  <div class="field">
+    <label>Response Length</label>
+    <div class="slider-row">
+      <input type="range" id="length-slider" min="20" max="500" step="5" value="150"/>
+      <span class="slider-val" id="length-val">150 words</span>
+    </div>
+    <div class="length-labels"><span>Short</span><span>Medium</span><span>Long</span></div>
+  </div>
+
+  <div class="field">
+    <label>Custom System Prompt <span style="font-weight:400;text-transform:none;letter-spacing:0;color:rgba(255,255,255,0.22);font-size:10px">(optional)</span></label>
+    <textarea id="system-prompt" placeholder="e.g. You are a professional copywriter. Always use active voice…"></textarea>
+    <p class="hint">Sets the AI's persona and rules for every generation. Leave blank to use the default.</p>
+  </div>
+
+  <div class="field">
+    <label>Keyboard Shortcut</label>
+    <input type="text" id="shortcut-input" class="shortcut-capture" readonly value="Alt+S"/>
+    <p class="hint">Click the box and press your combo. Works on any page you have open.<br>
+      The browser-level shortcut is set at <a href="#" id="open-chrome-shortcuts">chrome://extensions/shortcuts</a>.</p>
+  </div>
+
+  <button class="save-btn" id="save-settings">Save Settings</button>
+  <div class="status" id="status-settings"></div>
+</div>
+
+<!-- API Key Panel -->
+<div class="panel" id="tab-api">
+  <div class="field">
+    <label>Groq API Key</label>
+    <div class="input-row">
+      <input type="password" id="api-key" placeholder="gsk_…" autocomplete="off" spellcheck="false"/>
+      <button class="toggle-btn" id="toggle-vis">Show</button>
+    </div>
+    <p class="hint">Free key at <a href="https://console.groq.com/keys" target="_blank">console.groq.com/keys</a></p>
+  </div>
+  <button class="save-btn" id="save-api">Save API Key</button>
+  <div class="status" id="status-api"></div>
+
+  <div class="divider"></div>
+  <div class="shortcut-hint">
+    💡 Tip: Select text on any page → click ✦ <strong>Spark</strong> button<br>
+    Or press <kbd id="hint-shortcut">Alt+S</kbd> after selecting text<br>
+    Or right-click → <strong>✦ Spark AI</strong>
+  </div>
+</div>
+
+<script src="popup.js"></script>
+</body>
+</html>

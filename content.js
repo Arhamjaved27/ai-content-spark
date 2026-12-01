@@ -442,13 +442,14 @@ async function doGenerate(userPrompt, action, tone) {
     return;
   }
 
-  const model = stored.spark_model || 'llama-3.3-70b-versatile';
   const responseWords = stored.spark_response_words
     || ({ short: 60, medium: 150, long: 300 })[stored.spark_response_length]
     || 150;
   const customSystem = stored.spark_system_prompt || '';
 
-  const maxTokens = Math.min(2000, Math.max(80, Math.round(responseWords * 2)));
+  // Length is steered by the prompt; this cap leaves room for reasoning models,
+  // whose hidden thinking counts against it
+  const maxTokens = responseWords * 2 + 1024;
 
   // Validate length
   const estimatedTokens = Math.ceil(selectedText.length / 4);
@@ -499,7 +500,8 @@ async function doGenerate(userPrompt, action, tone) {
   }
 
   try {
-    const resp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    let model = stored.spark_model || (await syncGroqModel(apiKey)).model;
+    const complete = () => fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
       body: JSON.stringify({
@@ -509,6 +511,16 @@ async function doGenerate(userPrompt, action, tone) {
         temperature: tone === 'creative' ? 0.9 : 0.7
       })
     });
+
+    let resp = await complete();
+    // The saved model may have been retired: switch to a live one and retry once
+    if (resp.status === 400 || resp.status === 404) {
+      const { model: next } = await syncGroqModel(apiKey);
+      if (next !== model) {
+        model = next;
+        resp = await complete();
+      }
+    }
 
     const data = await resp.json();
 

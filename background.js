@@ -16,7 +16,7 @@ chrome.runtime.onInstalled.addListener(() => {
 async function sendToTab(tabId, msg) {
   try {
     await chrome.scripting.insertCSS({ target: { tabId }, files: ['content.css'] });
-    await chrome.scripting.executeScript({ target: { tabId }, files: ['content.js'] });
+    await chrome.scripting.executeScript({ target: { tabId }, files: ['models.js', 'content.js'] });
   } catch (err) {
     // chrome://, the Web Store and the PDF viewer never allow injection
     console.warn('AI Content Spark: cannot run on this page.', err.message);

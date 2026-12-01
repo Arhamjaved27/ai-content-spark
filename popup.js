@@ -25,14 +25,20 @@ toggleBtn.addEventListener('click', () => {
   toggleBtn.textContent = show ? 'Hide' : 'Show';
 });
 
-document.getElementById('save-api').addEventListener('click', () => {
+async function saveApiKey() {
   const key = apiKeyInput.value.trim();
   if (!key) return showStatus('status-api', 'Please enter an API key.', 'error');
   if (!key.startsWith('gsk_')) return showStatus('status-api', 'Groq keys start with "gsk_"', 'error');
-  chrome.storage.sync.set({ groq_api_key: key }, () => {
-    showStatus('status-api', '✓ API key saved!', 'success');
-    loadModels();
-  });
+  await chrome.storage.sync.set({ groq_api_key: key });
+  const loaded = await loadModels();
+  const detail = document.getElementById('model-hint').textContent;
+  showStatus('status-api', `✓ API key saved! ${detail}`.trim(), loaded ? 'success' : 'error');
+}
+
+document.getElementById('save-api').addEventListener('click', saveApiKey);
+// Pasting a key saves it and loads its models right away
+apiKeyInput.addEventListener('input', (e) => {
+  if (e.inputType === 'insertFromPaste') saveApiKey();
 });
 
 // ─── Settings ─────────────────────────────────────────────────────────────
@@ -49,10 +55,6 @@ function renderLengthVal() {
 lengthSlider.addEventListener('input', renderLengthVal);
 
 // ─── Live model list ──────────────────────────────────────────────────────
-// Groq retires and renames models, so ask the API what this key can actually
-// use instead of shipping a list that goes stale.
-const EXCLUDE = /whisper|tts|guard|embed/i;
-
 async function loadModels() {
   const hint = document.getElementById('model-hint');
   const { groq_api_key: key } = await chrome.storage.sync.get('groq_api_key');
@@ -60,28 +62,12 @@ async function loadModels() {
 
   hint.textContent = 'Loading available models…';
   try {
-    const resp = await fetch('https://api.groq.com/openai/v1/models', {
-      headers: { 'Authorization': `Bearer ${key}` }
-    });
-    const data = await resp.json();
-    if (!resp.ok) throw new Error(data.error?.message || `HTTP ${resp.status}`);
-
-    const ids = data.data
-      .map(m => m.id)
-      .filter(id => !EXCLUDE.test(id))
-      .sort();
-    if (!ids.length) throw new Error('no chat models returned');
-
-    const { spark_model: saved } = await chrome.storage.sync.get('spark_model');
-    modelSelect.innerHTML = '';
-    for (const id of ids) {
-      const opt = document.createElement('option');
-      opt.value = id;
-      opt.textContent = id;
-      modelSelect.appendChild(opt);
-    }
-    modelSelect.value = ids.includes(saved) ? saved : ids[0];
+    const { ids, model } = await syncGroqModel(key);
+    modelSelect.replaceChildren(...ids.map(id => new Option(id)));
+    modelSelect.value = model;
     hint.textContent = `${ids.length} models available on your key.`;
+    loadStats();
+    return true;
   } catch (err) {
     hint.textContent = `Could not load models: ${err.message}`;
   }
@@ -131,7 +117,6 @@ document.getElementById('open-chrome-shortcuts').addEventListener('click', (e) =
 
 // Load saved settings
 chrome.storage.sync.get(['spark_model', 'spark_response_words', 'spark_response_length', 'spark_system_prompt', 'spark_shortcut'], (d) => {
-  if (d.spark_model) modelSelect.value = d.spark_model;
   lengthSlider.value = d.spark_response_words || legacyLengthWords[d.spark_response_length] || 150;
   renderLengthVal();
   if (d.spark_system_prompt) systemPromptInput.value = d.spark_system_prompt;
@@ -145,7 +130,7 @@ document.getElementById('save-settings').addEventListener('click', () => {
   const systemPrompt = systemPromptInput.value.trim();
 
   chrome.storage.sync.set({
-    spark_model: model,
+    ...(model && { spark_model: model }),   // empty until the list has loaded
     spark_response_words: responseWords,
     spark_system_prompt: systemPrompt,
     spark_shortcut: shortcut
@@ -168,7 +153,7 @@ function loadStats() {
 
   chrome.storage.sync.get(['spark_model', 'spark_response_words', 'spark_response_length'], (d) => {
     const el = document.getElementById('stat-model');
-    el.textContent = d.spark_model || 'llama-3.3-70b-versatile';
+    el.textContent = d.spark_model || 'Not selected';
     el.style.fontSize = '12px';
     el.style.wordBreak = 'break-all';
     const words = d.spark_response_words || legacyLengthWords[d.spark_response_length] || 150;
@@ -189,5 +174,6 @@ function showStatus(id, msg, type) {
   const el = document.getElementById(id);
   el.textContent = msg;
   el.className = `status ${type}`;
-  setTimeout(() => { el.style.display = 'none'; }, 3000);
+  clearTimeout(el.hideTimer);
+  el.hideTimer = setTimeout(() => { el.className = 'status'; }, 3000);
 }

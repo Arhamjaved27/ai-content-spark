@@ -18,7 +18,7 @@ AI Content Spark is a Chrome extension that lets you select text on any webpage 
 
 ## Requirements
 
-- Google Chrome or another Chromium-based browser
+- Google Chrome or another Chromium-based browser (version 116 or newer)
 - A Groq API key
 
 Create a free Groq API key from the Groq console, then save it in the extension popup.
@@ -38,7 +38,7 @@ Create a free Groq API key from the Groq console, then save it in the extension 
 2. Open the `API Key` tab.
 3. Paste your Groq API key. It should start with `gsk_`.
 4. Click `Save API Key`.
-5. Open the `Settings` tab to choose a model, response length, shortcut, and optional system prompt.
+5. Open the `Settings` tab to choose a model, response length, and optional system prompt.
 
 ## Usage
 

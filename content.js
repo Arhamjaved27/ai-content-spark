@@ -16,7 +16,7 @@ let dialogOverlay = null;
 let selectedText = '';
 let lastRun = [];             // arguments of the latest request, for Retry
 let conversation = [];        // chat messages behind the result on screen
-let dragState = { active: false, startX: 0, startY: 0, origX: 0, origY: 0 };
+let activeRequest = null;     // AbortController of the latest generation
 let totalTokensUsed = 0;
 
 // ─── Isolated UI root ─────────────────────────────────────────────────────
@@ -52,54 +52,17 @@ function onMessage(msg) {
 chrome.runtime.onMessage.addListener(onMessage);
 
 function openFromSelection() {
+  if (dialogOverlay) return;   // don't replace an open conversation
   const sel = window.getSelection();
   const text = sel ? sel.toString().trim() : '';
   if (text.length > 1) { selectedText = text; openDialog(); }
-  else { showToast(`Select some text first, then press ${shortcutLabel(shortcut)}`); }
+  else { showToast('Select some text first, then press the shortcut again'); }
 }
 
-// ─── Configurable in-page shortcut ───────────────────────────────────────
-const DEFAULT_SHORTCUT = { alt: true, ctrl: false, shift: false, key: 'S', code: 'KeyS' };
-let shortcut = DEFAULT_SHORTCUT;
-
-chrome.storage.sync.get('spark_shortcut', (d) => {
-  if (d.spark_shortcut) shortcut = d.spark_shortcut;
-});
-function onStorageChanged(changes, area) {
-  if (area === 'sync' && changes.spark_shortcut) {
-    shortcut = changes.spark_shortcut.newValue || DEFAULT_SHORTCUT;
-  }
-}
-chrome.storage.onChanged.addListener(onStorageChanged);
-
-// An orphaned copy keeps its DOM listeners but loses its extension context;
-// it must not half-handle a keypress that the live copy should get.
+// An orphaned copy keeps its DOM listeners but loses its extension context
 function contextAlive() {
   try { return !!chrome.runtime?.id; } catch (e) { return false; }
 }
-
-function shortcutLabel(sc) {
-  return [sc.ctrl && 'Ctrl', sc.alt && 'Alt', sc.shift && 'Shift', sc.key]
-    .filter(Boolean).join('+');
-}
-
-function onShortcutKey(e) {
-  if (!contextAlive()) return window.__acsTeardown();
-  // isTrusted is false for events faked by page scripts
-  if (!e.isTrusted || dialogOverlay) return;
-  // Alt rewrites e.key on several layouts (Alt+S → 'ß', 'Dead', …), so match the
-  // physical key when we have it and fall back to e.key for older saved combos.
-  const hit = shortcut.code
-    ? e.code === shortcut.code
-    : e.key.toUpperCase() === shortcut.key.toUpperCase();
-  if (!hit) return;
-  if (!!e.altKey !== !!shortcut.alt || !!e.ctrlKey !== !!shortcut.ctrl || !!e.shiftKey !== !!shortcut.shift) return;
-  const el = document.activeElement;
-  if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
-  e.preventDefault();
-  openFromSelection();
-}
-document.addEventListener('keydown', onShortcutKey, true);
 
 // ─── Floating button ─────────────────────────────────────────────────────
 function createFloatingButton(x, y) {
@@ -175,6 +138,7 @@ function showToast(msg) {
 // ─── Dialog ───────────────────────────────────────────────────────────────
 function openDialog() {
   removeFloatingButton();
+  activeRequest?.abort();
   if (dialogOverlay) dialogOverlay.remove();
 
   // Char/word count helpers
@@ -415,6 +379,7 @@ function escListener(e) {
 }
 
 function closeDialog() {
+  activeRequest?.abort();
   document.removeEventListener('keydown', escListener);
   if (dialogOverlay) {
     const dlg = dialogOverlay.querySelector('.acs-dialog');
@@ -430,29 +395,32 @@ function setupDrag() {
   if (!handle || !dlg) return;
 
   handle.style.cursor = 'grab';
+  let grab = null;   // pointer offset inside the dialog while dragging
 
-  handle.addEventListener('mousedown', (e) => {
-    if (e.target.closest('.acs-icon-btn')) return;
+  // Pointer capture keeps every event on the handle, so the listeners are
+  // discarded with the dialog and nothing is left on the page's document
+  handle.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.target.closest('.acs-icon-btn')) return;
     const rect = dlg.getBoundingClientRect();
-    dragState = { active: true, startX: e.clientX, startY: e.clientY, origX: rect.left, origY: rect.top };
+    grab = { x: e.clientX - rect.left, y: e.clientY - rect.top };
     dlg.style.position = 'fixed';
     dlg.style.margin = '0';
     dlg.style.left = rect.left + 'px';
     dlg.style.top = rect.top + 'px';
     handle.style.cursor = 'grabbing';
+    handle.setPointerCapture(e.pointerId);
     e.preventDefault();
   });
 
-  document.addEventListener('mousemove', (e) => {
-    if (!dragState.active) return;
-    const dx = e.clientX - dragState.startX;
-    const dy = e.clientY - dragState.startY;
-    dlg.style.left = Math.max(0, Math.min(window.innerWidth - dlg.offsetWidth, dragState.origX + dx)) + 'px';
-    dlg.style.top = Math.max(0, Math.min(window.innerHeight - dlg.offsetHeight, dragState.origY + dy)) + 'px';
+  handle.addEventListener('pointermove', (e) => {
+    if (!grab) return;
+    dlg.style.left = Math.max(0, Math.min(window.innerWidth - dlg.offsetWidth, e.clientX - grab.x)) + 'px';
+    dlg.style.top = Math.max(0, Math.min(window.innerHeight - dlg.offsetHeight, e.clientY - grab.y)) + 'px';
   });
 
-  document.addEventListener('mouseup', () => {
-    if (dragState.active) { dragState.active = false; handle.style.cursor = 'grab'; }
+  handle.addEventListener('lostpointercapture', () => {
+    grab = null;
+    handle.style.cursor = 'grab';
   });
 }
 
@@ -475,6 +443,10 @@ async function doGenerate(userPrompt, action, tone, isFollowUp = false) {
     return;
   }
   offlineEl.style.display = 'none';
+
+  // Aborted when the dialog closes, or after 60s without a complete response
+  activeRequest = new AbortController();
+  const signal = AbortSignal.any([activeRequest.signal, AbortSignal.timeout(60000)]);
 
   // Get settings
   const stored = await new Promise(res => chrome.storage.sync.get(['groq_api_key','spark_model','spark_system_prompt','spark_response_words','spark_response_length'], res));
@@ -555,9 +527,10 @@ async function doGenerate(userPrompt, action, tone, isFollowUp = false) {
   const sent = messages.length > 8 ? [...messages.slice(0, 2), ...messages.slice(-6)] : messages;
 
   try {
-    let model =stored.spark_model || (await syncGroqModel(apiKey)).model;
+    let model = stored.spark_model || (await syncGroqModel(apiKey, signal)).model;
     const complete = () => fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
+      signal,
       headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
       body: JSON.stringify({
         model,
@@ -570,7 +543,7 @@ async function doGenerate(userPrompt, action, tone, isFollowUp = false) {
     let resp = await complete();
     // The saved model may have been retired: switch to a live one and retry once
     if (resp.status === 400 || resp.status === 404) {
-      const { model: next } = await syncGroqModel(apiKey);
+      const { model: next } = await syncGroqModel(apiKey, signal);
       if (next !== model) {
         model = next;
         resp = await complete();
@@ -627,10 +600,13 @@ async function doGenerate(userPrompt, action, tone, isFollowUp = false) {
     saveHistory({ text: selectedText, prompt: userPrompt, action: isFollowUp ? 'follow-up' : action, tone, result, messages, model, tokens: tokensUsed, ts: Date.now() });
 
   } catch (err) {
+    if (err.name === 'AbortError') return;   // the dialog was closed
     if (!navigator.onLine) {
       offlineEl.style.display = 'flex';
     } else {
-      errorMsg.textContent = `Error: ${err.message}`;
+      errorMsg.textContent = err.name === 'TimeoutError'
+        ? 'The request timed out. Please try again.'
+        : `Error: ${err.message}`;
       errorEl.style.display = 'flex';
     }
   } finally {
@@ -742,7 +718,7 @@ function escapeHtml(str) {
 
 // ─── Teardown (called if this script is injected again) ──────────────────
 window.__acsTeardown = function () {
-  document.removeEventListener('keydown', onShortcutKey, true);
+  activeRequest?.abort();
   document.removeEventListener('mouseup', onMouseUp);
   document.removeEventListener('mousedown', onMouseDown);
   document.removeEventListener('keydown', escListener);
@@ -751,7 +727,6 @@ window.__acsTeardown = function () {
   dialogOverlay = null;
   try {
     chrome.runtime.onMessage.removeListener(onMessage);
-    chrome.storage.onChanged.removeListener(onStorageChanged);
   } catch (e) { /* orphaned context */ }
 };
 

@@ -73,41 +73,10 @@ async function loadModels() {
   }
 }
 
-// ─── Shortcut capture ─────────────────────────────────────────────────────
-const shortcutInput = document.getElementById('shortcut-input');
-const DEFAULT_SHORTCUT = { alt: true, ctrl: false, shift: false, key: 'S', code: 'KeyS' };
-let shortcut = DEFAULT_SHORTCUT;
-
-function shortcutLabel(sc) {
-  return [sc.ctrl && 'Ctrl', sc.alt && 'Alt', sc.shift && 'Shift', sc.key]
-    .filter(Boolean).join('+');
-}
-
-function renderShortcut() {
-  shortcutInput.value = shortcutLabel(shortcut);
-  const hint = document.getElementById('hint-shortcut');
-  if (hint) hint.textContent = shortcutLabel(shortcut);
-}
-
-shortcutInput.addEventListener('focus', () => {
-  shortcutInput.classList.add('recording');
-  shortcutInput.value = 'Press a key combo…';
-});
-shortcutInput.addEventListener('blur', () => {
-  shortcutInput.classList.remove('recording');
-  renderShortcut();
-});
-shortcutInput.addEventListener('keydown', (e) => {
-  e.preventDefault();
-  if (e.key === 'Escape') return shortcutInput.blur();
-  if (['Alt', 'Control', 'Shift', 'Meta'].includes(e.key)) return;
-  if (!e.altKey && !e.ctrlKey) {
-    return showStatus('status-settings', 'Include Alt or Ctrl in the combo.', 'error');
-  }
-  const label = e.code.replace(/^(Key|Digit)/, '') || e.key.toUpperCase();
-  shortcut = { alt: e.altKey, ctrl: e.ctrlKey, shift: e.shiftKey, key: label, code: e.code };
-  renderShortcut();
-  shortcutInput.blur();
+// ─── Shortcut (owned by the browser) ──────────────────────────────────────
+chrome.commands.getAll().then((commands) => {
+  const key = commands.find(c => c.name === 'open-spark')?.shortcut || 'Not set';
+  document.querySelectorAll('.shortcut-key').forEach(el => { el.textContent = key; });
 });
 
 document.getElementById('open-chrome-shortcuts').addEventListener('click', (e) => {
@@ -116,12 +85,10 @@ document.getElementById('open-chrome-shortcuts').addEventListener('click', (e) =
 });
 
 // Load saved settings
-chrome.storage.sync.get(['spark_model', 'spark_response_words', 'spark_response_length', 'spark_system_prompt', 'spark_shortcut'], (d) => {
+chrome.storage.sync.get(['spark_response_words', 'spark_response_length', 'spark_system_prompt'], (d) => {
   lengthSlider.value = d.spark_response_words || legacyLengthWords[d.spark_response_length] || 150;
   renderLengthVal();
   if (d.spark_system_prompt) systemPromptInput.value = d.spark_system_prompt;
-  if (d.spark_shortcut) shortcut = d.spark_shortcut;
-  renderShortcut();
 });
 
 document.getElementById('save-settings').addEventListener('click', () => {
@@ -132,8 +99,7 @@ document.getElementById('save-settings').addEventListener('click', () => {
   chrome.storage.sync.set({
     ...(model && { spark_model: model }),   // empty until the list has loaded
     spark_response_words: responseWords,
-    spark_system_prompt: systemPrompt,
-    spark_shortcut: shortcut
+    spark_system_prompt: systemPrompt
   }, () => {
     showStatus('status-settings', '✓ Settings saved!', 'success');
   });

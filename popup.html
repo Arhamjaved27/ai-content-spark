@@ -129,17 +129,6 @@ select option {
 select option:checked { background: var(--acs-brand-deep); color: #fff; }
 
 .input-row { display: flex; gap: 7px; }
-.shortcut-capture {
-  width: 100%;
-  text-align: center;
-  font-weight: 700;
-  letter-spacing: 1px;
-  cursor: pointer;
-}
-.shortcut-capture.recording {
-  border-color: rgba(var(--acs-brand-rgb),0.55);
-  color: var(--acs-brand-pale);
-}
 .input-row input { flex: 1; }
 
 .toggle-btn {
@@ -383,9 +372,8 @@ kbd {
 
   <div class="field">
     <label>Keyboard Shortcut</label>
-    <input type="text" id="shortcut-input" class="shortcut-capture" readonly value="Alt+S"/>
-    <p class="hint">Click the box and press your combo. Works on any page you have open.<br>
-      The browser-level shortcut is set at <a href="#" id="open-chrome-shortcuts">chrome://extensions/shortcuts</a>.</p>
+    <p><kbd class="shortcut-key">…</kbd></p>
+    <p class="hint">Change it at <a href="#" id="open-chrome-shortcuts">chrome://extensions/shortcuts</a>.</p>
   </div>
 
   <button class="save-btn" id="save-settings">Save Settings</button>
@@ -408,7 +396,7 @@ kbd {
   <div class="divider"></div>
   <div class="shortcut-hint">
     💡 Tip: Select text on any page → click ✦ <strong>Spark</strong> button<br>
-    Or press <kbd id="hint-shortcut">Alt+S</kbd> after selecting text<br>
+    Or press <kbd class="shortcut-key">…</kbd> after selecting text<br>
     Or right-click → <strong>✦ Spark AI</strong>
   </div>
 </div>

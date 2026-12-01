@@ -3,9 +3,10 @@
 
 // Groq retires and renames models, so ask the API what this key can use, keep the
 // saved choice while it exists, and otherwise save a working replacement.
-async function syncGroqModel(apiKey) {
+async function syncGroqModel(apiKey, signal = AbortSignal.timeout(15000)) {
   const resp = await fetch('https://api.groq.com/openai/v1/models', {
-    headers: { 'Authorization': `Bearer ${apiKey}` }
+    headers: { 'Authorization': `Bearer ${apiKey}` },
+    signal
   });
   const data = await resp.json();
   if (!resp.ok) throw new Error(data.error?.message || `HTTP ${resp.status}`);

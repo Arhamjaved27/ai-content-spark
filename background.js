@@ -10,21 +10,18 @@ chrome.runtime.onInstalled.addListener(() => {
   });
 });
 
-// A tab only has a live listener if it loaded AFTER the last extension reload,
-// so guarantee a receiver first: content.js is idempotent (it tears down any
-// orphaned copy of itself), which makes injecting on every invocation safe.
+// A tab only has a live listener if it loaded AFTER the last extension reload.
+// Inject only when nobody answers: re-injecting would close an open dialog.
 async function sendToTab(tabId, msg) {
   try {
+    return await chrome.tabs.sendMessage(tabId, msg);
+  } catch (e) { /* no live content script yet */ }
+  try {
     await chrome.scripting.executeScript({ target: { tabId }, files: ['models.js', 'styles.js', 'content.js'] });
+    await chrome.tabs.sendMessage(tabId, msg);
   } catch (err) {
     // chrome://, the Web Store and the PDF viewer never allow injection
     console.warn('AI Content Spark: cannot run on this page.', err.message);
-    return;
-  }
-  try {
-    await chrome.tabs.sendMessage(tabId, msg);
-  } catch (err) {
-    console.warn('AI Content Spark: tab did not respond.', err.message);
   }
 }
 

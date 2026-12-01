@@ -221,6 +221,23 @@ function acsCss() { return `
   box-shadow: 0 0 12px rgba(var(--acs-brand-deep-rgb),0.18);
 }
 
+/* ─── Translation language ─── */
+.acs-language-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.acs-language-row .acs-label { margin-bottom: 0; }
+.acs-select {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px;
+  background: var(--acs-bg-2);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 9px;
+  color: var(--acs-text);
+  font-size: 12px;
+  font-family: inherit;
+  outline: none;
+}
+.acs-select:focus { border-color: rgba(var(--acs-brand-rgb),0.4); }
+
 /* ─── Tone buttons ─── */
 .acs-tones-row {
   display: flex;

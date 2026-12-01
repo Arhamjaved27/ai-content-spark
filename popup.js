@@ -111,8 +111,6 @@ function loadStats() {
     const tokens = d.spark_total_tokens || 0;
     document.getElementById('stat-tokens').textContent = tokens.toLocaleString();
 
-    document.getElementById('stat-cost').textContent = 'Groq free tier — $0.00';
-
     const history = d.spark_history || [];
     document.getElementById('stat-history').textContent = history.length;
   });

@@ -19,6 +19,9 @@ let conversation = [];        // chat messages behind the result on screen
 let activeRequest = null;     // AbortController of the latest generation
 let totalTokensUsed = 0;
 
+const LANGUAGES = ['Urdu', 'English', 'Arabic', 'Hindi', 'Punjabi', 'Spanish', 'French',
+  'German', 'Portuguese', 'Russian', 'Turkish', 'Chinese', 'Japanese'];
+
 // ─── Isolated UI root ─────────────────────────────────────────────────────
 // A closed shadow root hides the UI's content from page scripts and keeps page
 // CSS off it.
@@ -141,14 +144,6 @@ function openDialog() {
   activeRequest?.abort();
   if (dialogOverlay) dialogOverlay.remove();
 
-  // Char/word count helpers
-  const charCount = selectedText.length;
-  const wordCount = selectedText.trim().split(/\s+/).filter(Boolean).length;
-  const tooLong = charCount > 6000;
-  const warningHtml = tooLong
-    ? `<div class="acs-warning">⚠ Selected text is very long (${charCount} chars). Consider selecting a shorter passage for better results.</div>`
-    : '';
-
   dialogOverlay = document.createElement('div');
   dialogOverlay.id = 'acs-overlay';
   dialogOverlay.innerHTML = `
@@ -180,10 +175,10 @@ function openDialog() {
       <div class="acs-section">
         <div class="acs-label-row">
           <span class="acs-label">Selected Text</span>
-          <span class="acs-count">${wordCount}w · ${charCount}c</span>
+          <span class="acs-count" id="acs-selected-count"></span>
         </div>
-        ${warningHtml}
-        <div class="acs-selected-text">${escapeHtml(selectedText)}</div>
+        <div class="acs-warning" id="acs-warning"></div>
+        <div class="acs-selected-text" id="acs-selected-text"></div>
       </div>
 
       <!-- Action buttons -->
@@ -202,6 +197,14 @@ function openDialog() {
           <button class="acs-action-btn" data-action="translate">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 8l6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6"/></svg>Translate
           </button>
+        </div>
+        <div class="acs-language-row" id="acs-language-row" style="display:none">
+          <span class="acs-label">Translate to</span>
+          <select class="acs-select" id="acs-language">
+            ${LANGUAGES.map(name => `<option value="${name}">${name}</option>`).join('')}
+            <option value="">Other…</option>
+          </select>
+          <input class="acs-select" id="acs-language-other" type="text" placeholder="Type a language" style="display:none">
         </div>
       </div>
 
@@ -286,7 +289,18 @@ function openDialog() {
     d.style.transform = 'translateY(0) scale(1)';
   });
 
+  showSelectedText();
   setupDialogEvents();
+}
+
+function showSelectedText() {
+  const chars = selectedText.length;
+  const words = selectedText.trim().split(/\s+/).filter(Boolean).length;
+  shadow.getElementById('acs-selected-count').textContent = `${words}w · ${chars}c`;
+  shadow.getElementById('acs-selected-text').textContent = selectedText;
+  const warning = shadow.getElementById('acs-warning');
+  warning.textContent = `⚠ Selected text is very long (${chars} chars). Consider selecting a shorter passage for better results.`;
+  warning.style.display = chars > 6000 ? 'block' : 'none';
 }
 
 function setupDialogEvents() {
@@ -305,7 +319,16 @@ function setupDialogEvents() {
       dlg.querySelectorAll('.acs-action-btn').forEach(b => b.classList.remove('active'));
       btn.classList.toggle('active');
       activeAction = btn.classList.contains('active') ? btn.dataset.action : null;
+      shadow.getElementById('acs-language-row').style.display = activeAction === 'translate' ? 'flex' : 'none';
     });
+  });
+
+  // Translation language
+  const language = shadow.getElementById('acs-language');
+  const otherLanguage = shadow.getElementById('acs-language-other');
+  language.addEventListener('change', () => {
+    otherLanguage.style.display = language.value ? 'none' : 'block';
+    if (!language.value) otherLanguage.focus();
   });
 
   // Tone buttons
@@ -320,7 +343,12 @@ function setupDialogEvents() {
   // Generate
   const genBtn = shadow.getElementById('acs-generate');
   genBtn.addEventListener('click', () => {
-    doGenerate(shadow.getElementById('acs-prompt').value.trim(), activeAction, activeTone);
+    const target = language.value || otherLanguage.value.trim();
+    if (activeAction === 'translate' && !target) return otherLanguage.focus();
+    doGenerate(shadow.getElementById('acs-prompt').value.trim(), activeAction, activeTone, false, target);
+  });
+  otherLanguage.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); genBtn.click(); }
   });
 
   // Follow-up
@@ -425,8 +453,8 @@ function setupDrag() {
 }
 
 // ─── Generate ─────────────────────────────────────────────────────────────
-async function doGenerate(userPrompt, action, tone, isFollowUp = false) {
-  lastRun = [userPrompt, action, tone, isFollowUp];
+async function doGenerate(userPrompt, action, tone, isFollowUp = false, language = '') {
+  lastRun = [userPrompt, action, tone, isFollowUp, language];
   const loadingEl = shadow.getElementById('acs-loading');
   const resultBlock = shadow.getElementById('acs-result-block');
   const resultText = shadow.getElementById('acs-result-text');
@@ -505,10 +533,10 @@ async function doGenerate(userPrompt, action, tone, isFollowUp = false) {
       summarize: `Summarize this text:\n\n"${selectedText}"`,
       explain: `Explain this clearly and simply:\n\n"${selectedText}"`,
       rewrite: `Rewrite and improve this text:\n\n"${selectedText}"`,
-      translate: `Translate to ${userPrompt || 'Urdu'}:\n\n"${selectedText}"`
+      translate: `Translate to ${language}:\n\n"${selectedText}"`
     };
     finalPrompt = actionMap[action];
-    if (userPrompt && action !== 'translate') finalPrompt += `\n\nExtra instruction: ${userPrompt}`;
+    if (userPrompt) finalPrompt += `\n\nExtra instruction: ${userPrompt}`;
   } else if (userPrompt) {
     finalPrompt = `Text: "${selectedText}"\n\nInstruction: ${userPrompt}`;
   } else if (isQuestion) {
@@ -565,11 +593,10 @@ async function doGenerate(userPrompt, action, tone, isFollowUp = false) {
       return;
     }
 
-    // Reasoning models (gpt-oss, qwen-think…) can put everything in `reasoning`
-    // and leave `content` empty, which used to render as a blank result box.
+    // Never show a model's thinking: it arrives in `reasoning`, or (qwen) as a
+    // leading <think> block inside `content`
     const choice = data.choices?.[0] || {};
-    const msg = choice.message || {};
-    const result = (msg.content || msg.reasoning || '').trim();
+    const result = (choice.message?.content || '').replace(/^\s*<think>[\s\S]*?(<\/think>|$)/, '').trim();
     const tokensUsed = data.usage?.total_tokens || 0;
 
     if (!result) {
@@ -700,6 +727,11 @@ function renderHistory() {
     list.querySelectorAll('.acs-history-restore').forEach(btn => {
       btn.addEventListener('click', () => {
         const entry = history[+btn.dataset.index];
+        // A pending request belongs to what is on screen now, so drop it
+        activeRequest?.abort();
+        shadow.getElementById('acs-error').style.display = 'none';
+        selectedText = entry.text;
+        showSelectedText();
         showResult(entry.result, entry.messages || [], entry.tokens);
         shadow.getElementById('acs-history-panel').style.display = 'none';
       });

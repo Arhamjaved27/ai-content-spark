@@ -19,14 +19,37 @@ let conversation = [];        // chat messages behind the result on screen
 let dragState = { active: false, startX: 0, startY: 0, origX: 0, origY: 0 };
 let totalTokensUsed = 0;
 
+// ─── Isolated UI root ─────────────────────────────────────────────────────
+// A closed shadow root hides the UI's content from page scripts and keeps page
+// CSS off it.
+const host = document.createElement('acs-root');
+host.style.cssText = 'all:initial !important';
+const shadow = host.attachShadow({ mode: 'closed' });
+const style = document.createElement('style');
+style.textContent = acsCss();
+shadow.appendChild(style);
+
+// Outside the root, our inputs look like a plain element, so stop keys here or
+// the page's own shortcuts fire while the user types.
+['keydown', 'keyup', 'keypress'].forEach(type => shadow.addEventListener(type, (e) => {
+  e.stopPropagation();
+  if (type === 'keydown' && e.key === 'Escape') closeDialog();
+}));
+
+function mount(node) {
+  if (!host.isConnected) document.documentElement.appendChild(host);
+  shadow.appendChild(node);
+}
+
 // ─── Message listener (from background) ──────────────────────────────────
-chrome.runtime.onMessage.addListener((msg) => {
+function onMessage(msg) {
   if (msg.type === 'OPEN_SPARK' && msg.text) {
     selectedText = msg.text;
     openDialog();
   }
   if (msg.type === 'SHORTCUT_SPARK') openFromSelection();
-});
+}
+chrome.runtime.onMessage.addListener(onMessage);
 
 function openFromSelection() {
   const sel = window.getSelection();
@@ -42,11 +65,12 @@ let shortcut = DEFAULT_SHORTCUT;
 chrome.storage.sync.get('spark_shortcut', (d) => {
   if (d.spark_shortcut) shortcut = d.spark_shortcut;
 });
-chrome.storage.onChanged.addListener((changes, area) => {
+function onStorageChanged(changes, area) {
   if (area === 'sync' && changes.spark_shortcut) {
     shortcut = changes.spark_shortcut.newValue || DEFAULT_SHORTCUT;
   }
-});
+}
+chrome.storage.onChanged.addListener(onStorageChanged);
 
 // An orphaned copy keeps its DOM listeners but loses its extension context;
 // it must not half-handle a keypress that the live copy should get.
@@ -61,7 +85,8 @@ function shortcutLabel(sc) {
 
 function onShortcutKey(e) {
   if (!contextAlive()) return window.__acsTeardown();
-  if (dialogOverlay) return;
+  // isTrusted is false for events faked by page scripts
+  if (!e.isTrusted || dialogOverlay) return;
   // Alt rewrites e.key on several layouts (Alt+S → 'ß', 'Dead', …), so match the
   // physical key when we have it and fall back to e.key for older saved combos.
   const hit = shortcut.code
@@ -86,8 +111,11 @@ function createFloatingButton(x, y) {
       <path d="M12 2L9.5 9H2.5L8 13.5L5.5 20.5L12 16L18.5 20.5L16 13.5L21.5 9H14.5L12 2Z"/>
     </svg>
     <span>Spark</span>`;
+  // x/y are viewport coordinates; keep the button on screen
+  const left = Math.max(8, Math.min(x, window.innerWidth - 100));
+  const top = Math.max(8, Math.min(y - 46, window.innerHeight - 40));
   floatingBtn.style.cssText = `
-    position:fixed;left:${x}px;top:${y - 46}px;z-index:2147483647;
+    position:fixed;left:${left}px;top:${top}px;z-index:2147483647;
     display:flex;align-items:center;gap:5px;padding:6px 12px 6px 9px;
     background:linear-gradient(135deg,rgba(var(--acs-brand-deep-rgb),.96),rgba(var(--acs-brand-rgb),.96));
     backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
@@ -95,7 +123,7 @@ function createFloatingButton(x, y) {
     letter-spacing:.3px;border-radius:20px;cursor:pointer;white-space:nowrap;user-select:none;
     box-shadow:0 4px 18px rgba(var(--acs-brand-deep-rgb),.55),0 0 0 1px rgba(255,255,255,.15);
     opacity:0;transform:translateY(6px);transition:opacity .2s,transform .2s,box-shadow .2s;`;
-  document.body.appendChild(floatingBtn);
+  mount(floatingBtn);
   requestAnimationFrame(() => { floatingBtn.style.opacity='1'; floatingBtn.style.transform='translateY(0)'; });
   floatingBtn.addEventListener('mouseenter', () => { floatingBtn.style.transform='translateY(-2px) scale(1.04)'; floatingBtn.style.boxShadow='0 6px 26px rgba(var(--acs-brand-deep-rgb),.7),0 0 0 1px rgba(255,255,255,.2)'; });
   floatingBtn.addEventListener('mouseleave', () => { floatingBtn.style.transform='translateY(0) scale(1)'; floatingBtn.style.boxShadow='0 4px 18px rgba(var(--acs-brand-deep-rgb),.55),0 0 0 1px rgba(255,255,255,.15)'; });
@@ -110,14 +138,15 @@ function removeFloatingButton() {
 // ─── Selection listener ───────────────────────────────────────────────────
 function onMouseUp(e) {
   if (!contextAlive()) return window.__acsTeardown();
-  if (dialogOverlay?.contains(e.target) || floatingBtn?.contains(e.target)) return;
+  // Events from inside our shadow root arrive here with the host as target
+  if (!e.isTrusted || e.target === host) return;
   setTimeout(() => {
     const sel = window.getSelection();
     const text = sel?.toString().trim() ?? '';
     if (text.length > 3) {
       selectedText = text;
       const rect = sel.getRangeAt(0).getBoundingClientRect();
-      createFloatingButton(Math.max(8, rect.left + rect.width / 2 - 36), rect.top + window.scrollY);
+      createFloatingButton(rect.left + rect.width / 2 - 36, rect.top);
     } else {
       removeFloatingButton();
     }
@@ -126,7 +155,7 @@ function onMouseUp(e) {
 document.addEventListener('mouseup', onMouseUp);
 
 function onMouseDown(e) {
-  if (floatingBtn && !floatingBtn.contains(e.target)) removeFloatingButton();
+  if (e.target !== host) removeFloatingButton();
 }
 document.addEventListener('mousedown', onMouseDown);
 
@@ -138,7 +167,7 @@ function showToast(msg) {
     z-index:2147483647;background:rgba(var(--acs-surface-rgb),.95);border:1px solid rgba(var(--acs-brand-deep-rgb),.3);
     color:var(--acs-brand-pale);font-family:'Segoe UI',sans-serif;font-size:13px;padding:9px 18px;
     border-radius:20px;opacity:0;transition:all .25s;box-shadow:0 6px 24px rgba(0,0,0,.5);`;
-  document.body.appendChild(t);
+  mount(t);
   requestAnimationFrame(() => { t.style.opacity='1'; t.style.transform='translateX(-50%) translateY(0)'; });
   setTimeout(() => { t.style.opacity='0'; setTimeout(() => t.remove(), 250); }, 2500);
 }
@@ -286,7 +315,7 @@ function openDialog() {
 
     </div>`;
 
-  document.body.appendChild(dialogOverlay);
+  mount(dialogOverlay);
   requestAnimationFrame(() => {
     const d = dialogOverlay.querySelector('.acs-dialog');
     d.style.opacity = '1';
@@ -297,12 +326,12 @@ function openDialog() {
 }
 
 function setupDialogEvents() {
-  const dlg = document.getElementById('acs-dialog');
+  const dlg = shadow.getElementById('acs-dialog');
   let activeAction = null;
   let activeTone = null;
 
   // Close
-  document.getElementById('acs-close').addEventListener('click', closeDialog);
+  shadow.getElementById('acs-close').addEventListener('click', closeDialog);
   dialogOverlay.querySelector('.acs-backdrop').addEventListener('click', closeDialog);
   document.addEventListener('keydown', escListener);
 
@@ -325,14 +354,14 @@ function setupDialogEvents() {
   });
 
   // Generate
-  const genBtn = document.getElementById('acs-generate');
+  const genBtn = shadow.getElementById('acs-generate');
   genBtn.addEventListener('click', () => {
-    doGenerate(document.getElementById('acs-prompt').value.trim(), activeAction, activeTone);
+    doGenerate(shadow.getElementById('acs-prompt').value.trim(), activeAction, activeTone);
   });
 
   // Follow-up
-  const followInput = document.getElementById('acs-followup-input');
-  const followBtn = document.getElementById('acs-followup-btn');
+  const followInput = shadow.getElementById('acs-followup-input');
+  const followBtn = shadow.getElementById('acs-followup-btn');
   followBtn.addEventListener('click', () => {
     const question = followInput.value.trim();
     if (question) doGenerate(question, null, null, true);
@@ -342,15 +371,15 @@ function setupDialogEvents() {
   });
 
   // Retry
-  document.getElementById('acs-retry').addEventListener('click', () => {
+  shadow.getElementById('acs-retry').addEventListener('click', () => {
     doGenerate(...lastRun);
   });
 
   // Copy
-  document.getElementById('acs-copy').addEventListener('click', () => {
-    const text = document.getElementById('acs-result-text').innerText;
+  shadow.getElementById('acs-copy').addEventListener('click', () => {
+    const text = shadow.getElementById('acs-result-text').innerText;
     navigator.clipboard.writeText(text).then(() => {
-      const btn = document.getElementById('acs-copy');
+      const btn = shadow.getElementById('acs-copy');
       btn.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>Copied!`;
       btn.style.color = 'var(--acs-success)';
       setTimeout(() => {
@@ -361,19 +390,19 @@ function setupDialogEvents() {
   });
 
   // Prompt Enter
-  document.getElementById('acs-prompt').addEventListener('keydown', e => {
+  shadow.getElementById('acs-prompt').addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); genBtn.click(); }
   });
 
   // Result count
-  document.getElementById('acs-result-text').addEventListener('input', () => {
+  shadow.getElementById('acs-result-text').addEventListener('input', () => {
     updateResultCount();
     autoFitResult();
   });
 
   // History toggle
-  document.getElementById('acs-history-btn').addEventListener('click', toggleHistory);
-  document.getElementById('acs-clear-history').addEventListener('click', () => {
+  shadow.getElementById('acs-history-btn').addEventListener('click', toggleHistory);
+  shadow.getElementById('acs-clear-history').addEventListener('click', () => {
     chrome.storage.local.set({ spark_history: [] }, renderHistory);
   });
 
@@ -396,8 +425,8 @@ function closeDialog() {
 
 // ─── Drag ─────────────────────────────────────────────────────────────────
 function setupDrag() {
-  const handle = document.getElementById('acs-drag-handle');
-  const dlg = document.getElementById('acs-dialog');
+  const handle = shadow.getElementById('acs-drag-handle');
+  const dlg = shadow.getElementById('acs-dialog');
   if (!handle || !dlg) return;
 
   handle.style.cursor = 'grab';
@@ -430,15 +459,15 @@ function setupDrag() {
 // ─── Generate ─────────────────────────────────────────────────────────────
 async function doGenerate(userPrompt, action, tone, isFollowUp = false) {
   lastRun = [userPrompt, action, tone, isFollowUp];
-  const loadingEl = document.getElementById('acs-loading');
-  const resultBlock = document.getElementById('acs-result-block');
-  const resultText = document.getElementById('acs-result-text');
-  const errorEl = document.getElementById('acs-error');
-  const errorMsg = document.getElementById('acs-error-msg');
-  const offlineEl = document.getElementById('acs-offline');
-  const genBtn = document.getElementById('acs-generate');
-  const followInput = document.getElementById('acs-followup-input');
-  const followBtn = document.getElementById('acs-followup-btn');
+  const loadingEl = shadow.getElementById('acs-loading');
+  const resultBlock = shadow.getElementById('acs-result-block');
+  const resultText = shadow.getElementById('acs-result-text');
+  const errorEl = shadow.getElementById('acs-error');
+  const errorMsg = shadow.getElementById('acs-error-msg');
+  const offlineEl = shadow.getElementById('acs-offline');
+  const genBtn = shadow.getElementById('acs-generate');
+  const followInput = shadow.getElementById('acs-followup-input');
+  const followBtn = shadow.getElementById('acs-followup-btn');
 
   // Offline check
   if (!navigator.onLine) {
@@ -613,17 +642,17 @@ async function doGenerate(userPrompt, action, tone, isFollowUp = false) {
 function showResult(text, messages, tokens) {
   conversation = messages;
   // Earlier turns: everything between the original request and the latest answer
-  document.getElementById('acs-thread').replaceChildren(...messages.slice(2, -1).map(m => {
+  shadow.getElementById('acs-thread').replaceChildren(...messages.slice(2, -1).map(m => {
     const turn = document.createElement('div');
     turn.className = `acs-turn acs-turn-${m.role}`;
     turn.textContent = m.content;
     return turn;
   }));
   // History saved before follow-ups existed has no messages to continue from
-  document.getElementById('acs-followup').style.display = messages.length ? 'flex' : 'none';
-  document.getElementById('acs-token-badge').textContent = tokens ? `~${tokens} tokens` : '';
-  document.getElementById('acs-result-text').innerText = text;
-  document.getElementById('acs-result-block').style.display = 'block';
+  shadow.getElementById('acs-followup').style.display = messages.length ? 'flex' : 'none';
+  shadow.getElementById('acs-token-badge').textContent = tokens ? `~${tokens} tokens` : '';
+  shadow.getElementById('acs-result-text').innerText = text;
+  shadow.getElementById('acs-result-block').style.display = 'block';
   resultFitHeight = null;
   updateResultCount();
   autoFitResult();
@@ -635,7 +664,7 @@ function showResult(text, messages, tokens) {
 let resultFitHeight = null;   // the height we set; anything else is the user's
 
 function autoFitResult() {
-  const el = document.getElementById('acs-result-text');
+  const el = shadow.getElementById('acs-result-text');
   if (!el) return;
   // Once the user has dragged the box, keep their size while they edit.
   if (resultFitHeight !== null && el.style.height !== resultFitHeight) return;
@@ -646,8 +675,8 @@ function autoFitResult() {
 }
 
 function updateResultCount() {
-  const el = document.getElementById('acs-result-text');
-  const countEl = document.getElementById('acs-result-count');
+  const el = shadow.getElementById('acs-result-text');
+  const countEl = shadow.getElementById('acs-result-count');
   if (!el || !countEl) return;
   const t = el.innerText.trim();
   const w = t ? t.split(/\s+/).filter(Boolean).length : 0;
@@ -665,7 +694,7 @@ function saveHistory(entry) {
 }
 
 function toggleHistory() {
-  const panel = document.getElementById('acs-history-panel');
+  const panel = shadow.getElementById('acs-history-panel');
   const isVisible = panel.style.display !== 'none';
   panel.style.display = isVisible ? 'none' : 'block';
   if (!isVisible) renderHistory();
@@ -674,7 +703,7 @@ function toggleHistory() {
 function renderHistory() {
   chrome.storage.local.get('spark_history', (d) => {
     const history = d.spark_history || [];
-    const list = document.getElementById('acs-history-list');
+    const list = shadow.getElementById('acs-history-list');
     if (!list) return;
     if (history.length === 0) {
       list.innerHTML = '<div class="acs-history-empty">No history yet. Generate something first!</div>';
@@ -696,7 +725,7 @@ function renderHistory() {
       btn.addEventListener('click', () => {
         const entry = history[+btn.dataset.index];
         showResult(entry.result, entry.messages || [], entry.tokens);
-        document.getElementById('acs-history-panel').style.display = 'none';
+        shadow.getElementById('acs-history-panel').style.display = 'none';
       });
     });
   });
@@ -718,7 +747,12 @@ window.__acsTeardown = function () {
   document.removeEventListener('mousedown', onMouseDown);
   document.removeEventListener('keydown', escListener);
   removeFloatingButton();
-  if (dialogOverlay) { dialogOverlay.remove(); dialogOverlay = null; }
+  host.remove();
+  dialogOverlay = null;
+  try {
+    chrome.runtime.onMessage.removeListener(onMessage);
+    chrome.storage.onChanged.removeListener(onStorageChanged);
+  } catch (e) { /* orphaned context */ }
 };
 
 })();

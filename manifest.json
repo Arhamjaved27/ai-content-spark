@@ -19,8 +19,7 @@
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
-      "js": ["models.js", "content.js"],
-      "css": ["content.css"]
+      "js": ["models.js", "styles.js", "content.js"]
     }
   ],
   "commands": {

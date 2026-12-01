@@ -72,7 +72,7 @@ Browser-level shortcuts can be adjusted at `chrome://extensions/shortcuts`.
 ├── manifest.json      # Chrome extension manifest
 ├── background.js      # Context menu and keyboard command service worker
 ├── content.js         # In-page selection, dialog, generation, history logic
-├── content.css        # In-page dialog and floating button styles
+├── styles.js          # In-page dialog and floating button styles (shadow DOM)
 ├── models.js          # Loads Groq models and replaces retired selections
 ├── popup.html         # Extension popup UI
 ├── popup.js           # Popup settings, API key, model list, stats logic

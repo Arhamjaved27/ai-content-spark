@@ -1,4 +1,7 @@
-:root {
+// AI Content Spark v2 - Styles for the in-page UI (loaded into its shadow root)
+// Only function declarations here: this file gets re-injected into the same page.
+function acsCss() { return `
+:host {
   /* ─── Brand palette (modern green) — change these to re-theme everything ─── */
   --acs-brand: #10b981;              /* primary */
   --acs-brand-rgb: 16,185,129;
@@ -25,7 +28,7 @@
   --acs-warn-rgb: 234,179,8;
 }
 
-/* AI Content Spark v2 - Content Styles */
+*, *::before, *::after { box-sizing: border-box; }
 
 #acs-overlay {
   position: fixed;
@@ -562,3 +565,4 @@
   transition: all 0.15s;
 }
 .acs-clear-history-btn:hover { background: rgba(var(--acs-danger-rgb),0.13); color: var(--acs-danger-text); }
+`; }

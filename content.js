@@ -14,9 +14,8 @@ if (typeof window.__acsTeardown === 'function') {
 let floatingBtn = null;
 let dialogOverlay = null;
 let selectedText = '';
-let lastPrompt = '';
-let lastAction = null;
-let lastTone = null;
+let lastRun = [];             // arguments of the latest request, for Retry
+let conversation = [];        // chat messages behind the result on screen
 let dragState = { active: false, startX: 0, startY: 0, origX: 0, origY: 0 };
 let totalTokensUsed = 0;
 
@@ -238,6 +237,29 @@ function openDialog() {
         Generate
       </button>
 
+      <!-- Result -->
+      <div class="acs-result-block" id="acs-result-block" style="display:none">
+        <div id="acs-thread"></div>
+        <div class="acs-result-header">
+          <div class="acs-label-row">
+            <span class="acs-label">Result</span>
+            <span class="acs-count" id="acs-result-count"></span>
+          </div>
+          <div class="acs-result-actions">
+            <span class="acs-token-badge" id="acs-token-badge"></span>
+            <button class="acs-copy-btn" id="acs-copy">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>Copy
+            </button>
+          </div>
+        </div>
+        <div class="acs-result-text" id="acs-result-text" contenteditable="true" spellcheck="true"></div>
+        <div class="acs-result-hint">✎ Click to edit · drag the corner to resize</div>
+        <div class="acs-followup" id="acs-followup">
+          <textarea class="acs-textarea" id="acs-followup-input" placeholder="Ask a follow-up…" rows="1"></textarea>
+          <button class="acs-followup-btn" id="acs-followup-btn">Ask</button>
+        </div>
+      </div>
+
       <!-- Loading -->
       <div class="acs-loading" id="acs-loading" style="display:none">
         <div class="acs-spinner"></div><span>Generating…</span>
@@ -253,24 +275,6 @@ function openDialog() {
       <div class="acs-offline" id="acs-offline" style="display:none">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="1" y1="1" x2="23" y2="23"/><path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55M5 12.55a10.94 10.94 0 0 1 5.17-2.39M10.71 5.05A16 16 0 0 1 22.56 9M1.42 9a15.91 15.91 0 0 1 4.7-2.88M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01"/></svg>
         You're offline. Check your internet connection.
-      </div>
-
-      <!-- Result -->
-      <div class="acs-result-block" id="acs-result-block" style="display:none">
-        <div class="acs-result-header">
-          <div class="acs-label-row">
-            <span class="acs-label">Result</span>
-            <span class="acs-count" id="acs-result-count"></span>
-          </div>
-          <div class="acs-result-actions">
-            <span class="acs-token-badge" id="acs-token-badge"></span>
-            <button class="acs-copy-btn" id="acs-copy">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>Copy
-            </button>
-          </div>
-        </div>
-        <div class="acs-result-text" id="acs-result-text" contenteditable="true" spellcheck="true"></div>
-        <div class="acs-result-hint">✎ Click to edit · drag the corner to resize</div>
       </div>
 
       <!-- History panel -->
@@ -323,15 +327,23 @@ function setupDialogEvents() {
   // Generate
   const genBtn = document.getElementById('acs-generate');
   genBtn.addEventListener('click', () => {
-    lastPrompt = document.getElementById('acs-prompt').value.trim();
-    lastAction = activeAction;
-    lastTone = activeTone;
-    doGenerate(lastPrompt, lastAction, lastTone);
+    doGenerate(document.getElementById('acs-prompt').value.trim(), activeAction, activeTone);
+  });
+
+  // Follow-up
+  const followInput = document.getElementById('acs-followup-input');
+  const followBtn = document.getElementById('acs-followup-btn');
+  followBtn.addEventListener('click', () => {
+    const question = followInput.value.trim();
+    if (question) doGenerate(question, null, null, true);
+  });
+  followInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); followBtn.click(); }
   });
 
   // Retry
   document.getElementById('acs-retry').addEventListener('click', () => {
-    doGenerate(lastPrompt, lastAction, lastTone);
+    doGenerate(...lastRun);
   });
 
   // Copy
@@ -416,7 +428,8 @@ function setupDrag() {
 }
 
 // ─── Generate ─────────────────────────────────────────────────────────────
-async function doGenerate(userPrompt, action, tone) {
+async function doGenerate(userPrompt, action, tone, isFollowUp = false) {
+  lastRun = [userPrompt, action, tone, isFollowUp];
   const loadingEl = document.getElementById('acs-loading');
   const resultBlock = document.getElementById('acs-result-block');
   const resultText = document.getElementById('acs-result-text');
@@ -424,7 +437,8 @@ async function doGenerate(userPrompt, action, tone) {
   const errorMsg = document.getElementById('acs-error-msg');
   const offlineEl = document.getElementById('acs-offline');
   const genBtn = document.getElementById('acs-generate');
-  const tokenBadge = document.getElementById('acs-token-badge');
+  const followInput = document.getElementById('acs-followup-input');
+  const followBtn = document.getElementById('acs-followup-btn');
 
   // Offline check
   if (!navigator.onLine) {
@@ -453,16 +467,17 @@ async function doGenerate(userPrompt, action, tone) {
 
   // Validate length
   const estimatedTokens = Math.ceil(selectedText.length / 4);
-  if (estimatedTokens > 3000) {
+  if (!isFollowUp && estimatedTokens > 3000) {
     errorMsg.textContent = `Selected text is too long (~${estimatedTokens} tokens). Please select a shorter passage.`;
     errorEl.style.display = 'flex';
     return;
   }
 
   loadingEl.style.display = 'flex';
-  resultBlock.style.display = 'none';
+  if (!isFollowUp) resultBlock.style.display = 'none';
   errorEl.style.display = 'none';
-  genBtn.disabled = true;
+  genBtn.disabled = followBtn.disabled = true;
+  loadingEl.scrollIntoView({ block: 'nearest' });
 
   // Build prompt
   const toneInstructions = {
@@ -482,7 +497,9 @@ async function doGenerate(userPrompt, action, tone) {
   const isQuestion = /[?]\s*$/.test(selectedText.trim()) || /^(what|who|why|how|when|where|is|are|can|does|do|did|will|should)\b/i.test(selectedText.trim());
 
   let finalPrompt = '';
-  if (action) {
+  if (isFollowUp) {
+    finalPrompt = userPrompt;
+  } else if (action) {
     const actionMap = {
       summarize: `Summarize this text:\n\n"${selectedText}"`,
       explain: `Explain this clearly and simply:\n\n"${selectedText}"`,
@@ -499,14 +516,23 @@ async function doGenerate(userPrompt, action, tone) {
     finalPrompt = `Generate useful short content based on:\n\n"${selectedText}"`;
   }
 
+  let messages = [{ role: 'system', content: systemMsg }, { role: 'user', content: finalPrompt }];
+  if (isFollowUp) {
+    // Edits made to the last answer carry into the conversation
+    const answer = { role: 'assistant', content: resultText.innerText.trim() };
+    messages = [...conversation.slice(0, -1), answer, { role: 'user', content: finalPrompt }];
+  }
+  // Send the original request plus the latest turns, so long chats stay within limits
+  const sent = messages.length > 8 ? [...messages.slice(0, 2), ...messages.slice(-6)] : messages;
+
   try {
-    let model = stored.spark_model || (await syncGroqModel(apiKey)).model;
+    let model =stored.spark_model || (await syncGroqModel(apiKey)).model;
     const complete = () => fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
       body: JSON.stringify({
         model,
-        messages: [{ role: 'system', content: systemMsg }, { role: 'user', content: finalPrompt }],
+        messages: sent,
         max_tokens: maxTokens,
         temperature: tone === 'creative' ? 0.9 : 0.7
       })
@@ -561,15 +587,15 @@ async function doGenerate(userPrompt, action, tone) {
       chrome.storage.local.set({ spark_total_tokens: prev + tokensUsed });
     });
 
-    resultText.innerText = result;
-    tokenBadge.textContent = `~${tokensUsed} tokens`;
-    resultBlock.style.display = 'block';
-    resultFitHeight = null;
-    updateResultCount();
-    autoFitResult();
+    messages = [...messages, { role: 'assistant', content: result }];
+    // Skip the screen update if the dialog was closed or reopened meanwhile
+    if (resultText.isConnected) {
+      showResult(result, messages, tokensUsed);
+      if (isFollowUp) followInput.value = '';
+    }
 
     // Save to history
-    saveHistory({ text: selectedText, prompt: userPrompt, action, tone, result, model, tokens: tokensUsed, ts: Date.now() });
+    saveHistory({ text: selectedText, prompt: userPrompt, action: isFollowUp ? 'follow-up' : action, tone, result, messages, model, tokens: tokensUsed, ts: Date.now() });
 
   } catch (err) {
     if (!navigator.onLine) {
@@ -580,8 +606,27 @@ async function doGenerate(userPrompt, action, tone) {
     }
   } finally {
     loadingEl.style.display = 'none';
-    genBtn.disabled = false;
+    genBtn.disabled = followBtn.disabled = false;
   }
+}
+
+function showResult(text, messages, tokens) {
+  conversation = messages;
+  // Earlier turns: everything between the original request and the latest answer
+  document.getElementById('acs-thread').replaceChildren(...messages.slice(2, -1).map(m => {
+    const turn = document.createElement('div');
+    turn.className = `acs-turn acs-turn-${m.role}`;
+    turn.textContent = m.content;
+    return turn;
+  }));
+  // History saved before follow-ups existed has no messages to continue from
+  document.getElementById('acs-followup').style.display = messages.length ? 'flex' : 'none';
+  document.getElementById('acs-token-badge').textContent = tokens ? `~${tokens} tokens` : '';
+  document.getElementById('acs-result-text').innerText = text;
+  document.getElementById('acs-result-block').style.display = 'block';
+  resultFitHeight = null;
+  updateResultCount();
+  autoFitResult();
 }
 
 // Grow the box to fit the output (up to a cap, after which it scrolls).
@@ -650,10 +695,8 @@ function renderHistory() {
     list.querySelectorAll('.acs-history-restore').forEach(btn => {
       btn.addEventListener('click', () => {
         const entry = history[+btn.dataset.index];
-        document.getElementById('acs-result-text').innerText = entry.result;
-        document.getElementById('acs-result-block').style.display = 'block';
+        showResult(entry.result, entry.messages || [], entry.tokens);
         document.getElementById('acs-history-panel').style.display = 'none';
-        updateResultCount();
       });
     });
   });

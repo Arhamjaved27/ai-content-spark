@@ -11,6 +11,7 @@ AI Content Spark is a Chrome extension that lets you select text on any webpage 
 - Choose a tone: formal, casual, professional, or creative
 - Configure Groq model, response length, and system prompt
 - Load available Groq models directly from your API key
+- Ask follow-up questions that keep the conversation context
 - Edit generated output before copying it
 - Save recent generations in local history
 - Track token usage in the popup dashboard
@@ -48,6 +49,7 @@ Create a free Groq API key from the Groq console, then save it in the extension 
 3. Choose an action and tone, or enter a custom prompt.
 4. Click `Generate`.
 5. Edit or copy the result.
+6. Type in `Ask a follow-up` and press `Enter` to continue the conversation.
 
 ### Context Menu
 

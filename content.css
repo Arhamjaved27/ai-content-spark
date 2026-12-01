@@ -437,6 +437,38 @@
 }
 .acs-copy-btn:hover { background: rgba(var(--acs-brand-deep-rgb),0.12); color: var(--acs-brand-pale); border-color: rgba(var(--acs-brand-deep-rgb),0.25); }
 
+/* ─── Follow-up ─── */
+.acs-turn {
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.acs-turn-assistant { background: rgba(255,255,255,0.03); color: rgba(255,255,255,0.6); }
+.acs-turn-user {
+  margin-left: 40px;
+  background: rgba(var(--acs-brand-deep-rgb),0.18);
+  color: var(--acs-text-strong);
+}
+.acs-followup { display: flex; align-items: flex-end; gap: 7px; margin-top: 8px; }
+.acs-followup .acs-textarea { flex: 1; min-height: 38px; }
+.acs-followup-btn {
+  height: 38px;
+  padding: 0 16px;
+  background: linear-gradient(135deg, var(--acs-brand-deep), var(--acs-brand));
+  border: none;
+  border-radius: 10px;
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+}
+.acs-followup-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
 /* ─── History panel ─── */
 .acs-history-panel {
   padding: 14px 18px 18px;
